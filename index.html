@@ -294,18 +294,21 @@ input,select{max-width:100%}
   </div></section>
 
   <section id="fanki" class="view"><div class="panel">
-    <div class="toolbar"><div><h2 style="margin:0">🧠 Fanki — Ôn tập ngắt quãng</h2><span class="muted">Tự động gom từ đến hạn từ tất cả file/chủ đề.</span></div></div>
+    <div class="toolbar"><div><h2 style="margin:0">🧠 Fanki — Ôn tập ngắt quãng</h2><span class="muted">Tự động gom từ đến hạn từ tất cả file/chủ đề.</span></div><div class="direction-toggle" aria-label="Chiều ngôn ngữ Fanki"><button type="button" class="direction-btn active" data-sr-direction="en-vi">🇬🇧 Anh → Việt</button><button type="button" class="direction-btn" data-sr-direction="vi-en">🇻🇳 Việt → Anh</button></div></div>
     <p id="srStats" class="muted">Đang tải thống kê…</p>
     <div id="srEmpty" class="empty">Đang kiểm tra thẻ đến hạn…</div>
     <div id="srArea" class="hidden">
       <div class="progress"><i id="srProgress" style="width:0%"></i></div><p id="srCounter" class="muted" style="text-align:center"></p>
       <div class="flash"><div id="srFlashInner" class="flash-inner">
-        <div class="face"><small class="muted">TỪ VỰNG</small><div class="speak-word-cell"><div id="srWord" class="big"></div><button class="speak-btn" id="speakSrWord" type="button" aria-label="Phát âm từ tiếng Anh" title="Phát âm tiếng Anh">🔊</button></div><div id="srType" class="badge"></div><p class="muted">Bấm thẻ hoặc nút Lật để xem nghĩa</p></div>
-        <div class="face back"><small class="muted">NGHĨA</small><div id="srMeaning" class="meaning"></div><div id="srExample" class="flash-example hidden"></div></div>
+        <div class="face"><small id="srFrontLabel" class="muted">TỪ VỰNG</small><div class="speak-word-cell"><div id="srWord" class="big"></div><button class="speak-btn" id="speakSrWord" type="button" aria-label="Phát âm từ tiếng Anh" title="Phát âm tiếng Anh">🔊</button></div><div id="srType" class="badge"></div><p class="muted">Bấm thẻ hoặc nút Lật để xem nghĩa</p></div>
+        <div class="face back"><small id="srBackLabel" class="muted">NGHĨA</small><div id="srMeaning" class="meaning"></div><div id="srExample" class="flash-example hidden"></div></div>
       </div></div>
       <div class="controls"><button id="srFlip" class="btn secondary" type="button">🔄 Lật thẻ</button></div>
-      <div id="srRatings" class="controls hidden" style="margin-top:12px">
-        <button class="btn danger" data-sr-rating="again" type="button">Quên / Again</button><button class="btn secondary" data-sr-rating="hard" type="button">Khó / Hard</button><button class="btn primary" data-sr-rating="good" type="button">Tốt / Good</button><button class="btn success" data-sr-rating="easy" type="button">Dễ / Easy</button>
+      <div class="vk-sr-flash-ratings" style="margin-top:12px">
+        <p class="muted" style="text-align:center;margin:8px 0">Đánh giá độ nhớ (có thể bấm ở cả hai mặt)</p>
+        <div id="srRatings" class="controls">
+          <button class="btn danger" data-sr-rating="again" type="button">Quên / Again</button><button class="btn secondary" data-sr-rating="hard" type="button">Khó / Hard</button><button class="btn primary" data-sr-rating="good" type="button">Tốt / Good</button><button class="btn success" data-sr-rating="easy" type="button">Dễ / Easy</button>
+        </div>
       </div><p id="srHint" class="muted" style="text-align:center"></p><p id="srReviewCount" class="muted" style="text-align:center"></p>
     </div>
   </div></section>
@@ -1794,7 +1797,14 @@ renderAll();
 (()=>{
   const SR_KEY="vocabKabSpacedRepetition_v1";
   const srState={queue:[],index:0,current:null,session:false};
+  const SR_DIRECTION_KEY="vocabKabFankiDirection_v1";
+  let srDirection="en-vi";
+  try{srDirection=localStorage.getItem(SR_DIRECTION_KEY)==="vi-en"?"vi-en":"en-vi"}catch(_){}
   const srEl=id=>document.getElementById(id);
+  function srSyncDirectionButtons(){document.querySelectorAll("[data-sr-direction]").forEach(button=>{const active=button.dataset.srDirection===srDirection;button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active))})}
+  function srSetDirection(direction){if(direction!=="en-vi"&&direction!=="vi-en")return;srDirection=direction;try{localStorage.setItem(SR_DIRECTION_KEY,direction)}catch(_){}srSyncDirectionButtons();if(srState.current)srRenderCard()}
+  document.querySelectorAll("[data-sr-direction]").forEach(button=>button.addEventListener("click",()=>srSetDirection(button.dataset.srDirection)));
+  srSyncDirectionButtons();
   function srLoad(){try{const d=JSON.parse(localStorage.getItem(SR_KEY)||"{}");return d&&typeof d==="object"?d:{}}catch{return {}}}
   function srSave(data){localStorage.setItem(SR_KEY,JSON.stringify(data));if(typeof syncGuard!=="undefined")syncGuardTouchLocal();scheduleCloudSync()}
   function srKey(fileId,wordId){return String(fileId)+"::"+String(wordId)}
@@ -1841,10 +1851,18 @@ renderAll();
   function srRenderStats(){const all=srAllCards().filter(srHasBeenRated),due=all.filter(c=>srIsDue(c)).length;srEl("srStats").textContent=`Tổng ${all.length} thẻ đã đánh giá · ${due} thẻ đến hạn`;}
   function srStart(){srState.queue=srAllCards().filter(c=>srHasBeenRated(c)&&srIsDue(c));srState.index=0;srState.session=true;srEl("srArea").classList.toggle("hidden",!srState.queue.length);srEl("srEmpty").classList.toggle("hidden",!!srState.queue.length);if(!srState.queue.length){srEl("srEmpty").textContent="🎉 Hiện không có thẻ đến hạn.";srRenderStats();return}srRenderCard()}
   function srRenderCard(){const item=srState.queue[srState.index];if(!item){srState.session=false;srEl("srArea").classList.add("hidden");srEl("srEmpty").classList.remove("hidden");srEl("srEmpty").textContent="🎉 Đã hoàn thành các thẻ đến hạn hôm nay!";srRenderStats();return}
-    srState.current=item;srEl("srWord").textContent=item.word.word||"";srEl("srType").textContent=item.word.type||"";srEl("srMeaning").textContent=item.word.meaning||"";const srExampleText=String(item.word.example||"").trim();srEl("srExample").innerHTML=srExampleText?`${escapeHtml(srExampleText)} <button class="speak-btn example-speak-btn" type="button" data-speak-example="${escapeHtml(srExampleText)}" aria-label="Phát âm câu ví dụ" title="Phát âm câu ví dụ">🔊</button>`:"";srEl("srExample").classList.toggle("hidden",!srExampleText);srEl("srFlashInner").classList.remove("flip");srEl("srRatings").classList.add("hidden");
+    srState.current=item;
+    const english=item.word.word||item.word.vocab||"",vietnamese=item.word.meaning||"";
+    srEl("srWord").textContent=srDirection==="en-vi"?english:vietnamese;
+    srEl("srMeaning").textContent=srDirection==="en-vi"?vietnamese:english;
+    srEl("srFrontLabel").textContent=srDirection==="en-vi"?"TIẾNG ANH":"TIẾNG VIỆT";
+    srEl("srBackLabel").textContent=srDirection==="en-vi"?"TIẾNG VIỆT":"TIẾNG ANH";
+    srEl("srType").textContent=item.word.type||"";
+    srEl("srFlashInner").classList.remove("flip");
+    const srExampleText=String(item.word.example||"").trim();srEl("srExample").innerHTML=srExampleText?`${escapeHtml(srExampleText)} <button class="speak-btn example-speak-btn" type="button" data-speak-example="${escapeHtml(srExampleText)}" aria-label="Phát âm câu ví dụ" title="Phát âm câu ví dụ">🔊</button>`:"";srEl("srExample").classList.toggle("hidden",!srExampleText);
     srEl("srCounter").textContent=`${srState.index+1} / ${srState.queue.length} · ${item.file.name}`;srEl("srProgress").style.width=`${Math.round(srState.index/srState.queue.length*100)}%`;srEl("srHint").textContent=`Khoảng cách: ${item.schedule.interval||0} ngày · Lịch ôn: ${item.schedule.lastReviewedAt?new Date(item.schedule.dueDate).toLocaleDateString("vi-VN"):"Thẻ mới"}`;srEl("srReviewCount").textContent=`Tổng số lần đã ôn/đánh giá từ này: ${Number(item.schedule.reviewCount)||0}`;
   }
-  function srFlip(){const flipped=srEl("srFlashInner").classList.toggle("flip");srEl("srRatings").classList.toggle("hidden",!flipped)}
+  function srFlip(){srEl("srFlashInner").classList.toggle("flip")}
   function srRate(rating){const item=srState.current;if(!item)return;const data=srLoad();data[item.key]=calculateSM2(data[item.key]||srDefaults(),rating);srSave(data);srState.index++;srRenderCard();srRenderStats()}
   function rateFlashcard(rating){
     const file=fileById(activeFileId);if(!file||!file.words[flashIndex]||flashSrRatedRating!==null)return;
@@ -1864,7 +1882,7 @@ renderAll();
   document.querySelectorAll("[data-sr-rating]").forEach(button=>button.addEventListener("click",e=>{e.stopPropagation();srRate(button.dataset.srRating)}));
   document.querySelectorAll("[data-flash-sr-rating]").forEach(button=>button.addEventListener("click",e=>{e.stopPropagation();rateFlashcard(button.dataset.flashSrRating)}));
   document.querySelectorAll(".nav-btn[data-view='fanki']").forEach(button=>button.addEventListener("click",srStart));
-  window.VocabKabSM2={calculateSM2,getSchedule:()=>srLoad(),getDueCards:()=>srAllCards().filter(c=>srIsDue(c)),rateWord:(fileId,wordId,rating)=>{const data=srLoad(),key=srKey(fileId,wordId);data[key]=calculateSM2(data[key]||srDefaults(),rating);srSave(data);return data[key]}};
+  window.VocabKabSM2={calculateSM2,getCurrentEnglishWord:()=>srState.current?(srState.current.word.word||srState.current.word.vocab||""):"",getSchedule:()=>srLoad(),getDueCards:()=>srAllCards().filter(c=>srIsDue(c)),rateWord:(fileId,wordId,rating)=>{const data=srLoad(),key=srKey(fileId,wordId);data[key]=calculateSM2(data[key]||srDefaults(),rating);srSave(data);return data[key]}};
   srRenderStats();
 })();
 
@@ -1879,11 +1897,8 @@ $("speakFlashWord")?.addEventListener("click",event=>{
 });
 $("speakSrWord")?.addEventListener("click",event=>{
   event.stopPropagation();
-  const word=$("srWord")?.textContent||"";
-  // Fanki may display either English or Vietnamese depending on its current card.
-  const f=fileById(activeFileId);
-  const match=f?.words.find(w=>(w.word||w.vocab||"").toLowerCase()===word.trim().toLowerCase());
-  speakEnglishWord(match?(match.word||match.vocab):word);
+  const word=window.VocabKabSM2?.getCurrentEnglishWord?.()||$("srWord")?.textContent||"";
+  speakEnglishWord(word);
 });
 document.addEventListener("click",event=>{
   const exampleButton=event.target.closest("[data-speak-example]");
