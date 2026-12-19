@@ -220,6 +220,22 @@ input,select{max-width:100%}
 #quizQuestion{font-size:var(--vk-quiz-font-size,28px)}#quizOptions .option{font-size:var(--vk-quiz-font-size,20px);overflow-wrap:anywhere;white-space:normal}
 .vk-inline-create{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--hover)}
 .vk-inline-create input{min-width:180px;flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
+
+/* VocabKab: phông chữ Hán độc lập, không tác động font UI/tiếng Việt. */
+.vk-han-text{
+  font-family:var(--vk-han-font,inherit);
+  font-size:inherit;
+  line-height:inherit;
+  font-weight:inherit;
+  letter-spacing:inherit;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+#quizQuestion .vk-han-text,#quizOptions .vk-han-text,
+#fillSentence .vk-han-text,#recallPrompt .vk-han-text,
+#detailBody .vk-han-text,.big .vk-han-text,.meaning .vk-han-text{
+  max-width:100%;
+}
 </style>
 </head>
 <body>
@@ -385,6 +401,14 @@ input,select{max-width:100%}
       <button class="theme-btn" data-theme-choice="green">🌿 Dark Green</button>
       <button class="theme-btn" data-theme-choice="blue">💙 Ocean Blue</button>
     </div>
+    <hr style="border:0;border-top:1px solid var(--border);margin:22px 0">
+    <h3>字體 chữ Hán — Phông chữ tiếng Trung</h3>
+    <p class="muted">Chỉ thay đổi kiểu chữ Hán; tiếng Việt và giao diện giữ nguyên.</p>
+    <div class="theme-card" id="hanFontChoices" role="group" aria-label="Chọn phông chữ tiếng Trung">
+      <button class="theme-btn" type="button" data-han-font="sans">Phông máy tính · Sans-serif</button>
+      <button class="theme-btn" type="button" data-han-font="serif">Phông trên giấy · Serif</button>
+    </div>
+    <p class="muted" id="hanFontStatus" aria-live="polite"></p>
   </div></section>
 
   <section id="detail" class="view"><div class="panel">
@@ -2041,6 +2065,115 @@ document.addEventListener("click",event=>{
     if(node)observer.observe(node,{childList:true,subtree:true});
   });
 })();
+
+/* === VocabKab Chinese font switch — isolated from learning/data logic === */
+(function initHanFontSwitcher(){
+  "use strict";
+  const STORAGE_KEY="vocabKabHanFont_v1";
+  // Đổi script thành "TC" nếu bộ từ đang học là chữ Trung phồn thể.
+  // Cấu hình tập trung tại đây để không phải sửa font rải rác.
+  const VK_HAN_FONT_CONFIG={
+    SC:{
+      sans:'"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif',
+      serif:'"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif',
+      googleFamily:"Noto+Serif+SC"
+    },
+    TC:{
+      sans:'"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif',
+      serif:'"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU",serif',
+      googleFamily:"Noto+Serif+TC"
+    }
+  };
+  const VK_HAN_SCRIPT="SC";
+  const config=VK_HAN_FONT_CONFIG[VK_HAN_SCRIPT]||VK_HAN_FONT_CONFIG.SC;
+  let selected=localStorage.getItem(STORAGE_KEY)==="serif"?"serif":"sans";
+  let googleFontRequested=false;
+
+  function loadPaperFont(){
+    if(googleFontRequested)return;
+    googleFontRequested=true;
+    const link=document.createElement("link");
+    link.rel="stylesheet";
+    link.href="https://fonts.googleapis.com/css2?family="+config.googleFamily+":wght@400;500;600;700&display=swap";
+    // Nạp không chặn giao diện; font hệ thống vẫn hiển thị trong lúc tải.
+    link.media="print";
+    link.onload=()=>{link.media="all";};
+    document.head.appendChild(link);
+  }
+  function apply(){
+    document.documentElement.style.setProperty("--vk-han-font",config[selected]);
+    document.querySelectorAll("[data-han-font]").forEach(button=>{
+      const active=button.dataset.hanFont===selected;
+      button.classList.toggle("active",active);
+      button.setAttribute("aria-pressed",String(active));
+    });
+    const status=document.getElementById("hanFontStatus");
+    if(status)status.textContent=selected==="serif"
+      ?"Đang dùng phông sách in. Nếu chưa có font trên máy, VocabKab sẽ tải Noto Serif nền."
+      :"Đang dùng phông máy tính.";
+    if(selected==="serif")loadPaperFont();
+  }
+  const hanPattern=/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
+  function wrapHanText(root){
+    if(!root)return;
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{
+      acceptNode(node){
+        if(!node.nodeValue||!hanPattern.test(node.nodeValue))return NodeFilter.FILTER_REJECT;
+        const parent=node.parentElement;
+        if(!parent||parent.closest(".vk-han-text,script,style,textarea,input,select"))return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes=[];
+    while(walker.nextNode())nodes.push(walker.currentNode);
+    nodes.forEach(node=>{
+      const parts=node.nodeValue.split(/([\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]+)/g);
+      if(parts.length<2)return;
+      const fragment=document.createDocumentFragment();
+      parts.forEach(part=>{
+        if(!part)return;
+        if(hanPattern.test(part)){
+          const span=document.createElement("span");
+          span.className="vk-han-text";
+          span.textContent=part;
+          fragment.appendChild(span);
+        }else fragment.appendChild(document.createTextNode(part));
+      });
+      node.parentNode.replaceChild(fragment,node);
+    });
+  }
+  const rootsSelector=[
+    "#fileGrid","#manageGrid","#detailTitle","#detailBody",
+    "#flashWord","#flashMeaning","#srWord","#srMeaning",
+    "#quizQuestion","#quizOptions","#quizResult",
+    "#fillSentence","#fillFeedback","#fillResult",
+    "#recallPrompt","#recallFeedback","#recallResult"
+  ].join(",");
+  function scan(){
+    document.querySelectorAll(rootsSelector).forEach(wrapHanText);
+  }
+  document.querySelectorAll("[data-han-font]").forEach(button=>{
+    button.addEventListener("click",()=>{
+      selected=button.dataset.hanFont==="serif"?"serif":"sans";
+      try{localStorage.setItem(STORAGE_KEY,selected);}catch(_){}
+      apply();
+    });
+  });
+  apply();
+  scan();
+  const observer=new MutationObserver(records=>{
+    // Chỉ quét các vùng hiển thị từ vựng, không đụng tới cấu trúc dữ liệu.
+    if(records.some(record=>record.addedNodes.length))scan();
+  });
+  const observeTargets=document.querySelectorAll(rootsSelector);
+  observeTargets.forEach(node=>observer.observe(node,{childList:true,subtree:true,characterData:true}));
+  const bodyObserver=new MutationObserver(()=>scan());
+  ["fileGrid","manageGrid","detailBody","quizOptions","quizResult","fillSentence","fillFeedback","fillResult","recallFeedback","recallResult"].forEach(id=>{
+    const node=document.getElementById(id);
+    if(node)bodyObserver.observe(node,{childList:true,subtree:true});
+  });
+})();
+
 </script>
 
 </body>
