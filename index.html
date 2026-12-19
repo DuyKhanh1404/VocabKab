@@ -217,6 +217,9 @@ input,select{max-width:100%}
 .file-card .vk-read-toggle{position:absolute;top:10px;right:10px;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;min-height:30px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font-size:12px;font-weight:700;cursor:pointer;z-index:2}
 .file-card.vk-read-done .vk-read-toggle{background:#16a34a;border-color:#15803d;color:#fff}
 .file-card .vk-read-toggle input{width:15px;height:15px;margin:0;accent-color:#16a34a}
+#quizQuestion{font-size:var(--vk-quiz-font-size,28px)}#quizOptions .option{font-size:var(--vk-quiz-font-size,20px);overflow-wrap:anywhere;white-space:normal}
+.vk-inline-create{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--hover)}
+.vk-inline-create input{min-width:180px;flex:1;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text)}
 </style>
 </head>
 <body>
@@ -318,7 +321,7 @@ input,select{max-width:100%}
          <div class="direction-toggle" aria-label="Chiều ngôn ngữ Quiz">
            <button type="button" class="direction-btn active" data-quiz-direction="en-vi">🇬🇧 Anh → Việt</button>
            <button type="button" class="direction-btn" data-quiz-direction="vi-en">🇻🇳 Việt → Anh</button>
-         </div><label class="muted">Số câu <select id="quizLimit" class="question-limit"><option value="0">Tất cả</option><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label><button class="btn secondary" id="backLibrary2">← Chọn file khác</button></div></div>
+         </div><label class="muted">Số câu <select id="quizLimit" class="question-limit"><option value="0">Tất cả</option><option value="10">10</option><option value="20">20</option><option value="50">50</option></select></label><label class="muted">Cỡ chữ <select id="quizFontSize" class="question-limit"><option value="20">Nhỏ</option><option value="24">Vừa</option><option value="28">Lớn</option><option value="32">Rất lớn</option><option value="36">Cực lớn</option></select></label><button class="btn secondary" id="backLibrary2">← Chọn file khác</button></div></div>
     <div id="quizEmpty" class="empty">Một bài tập cần ít nhất 4 từ để Quiz.</div>
     <div id="quizArea" class="hidden">
       <div class="progress"><i id="quizProgress" style="width:0%"></i></div>
@@ -390,7 +393,7 @@ input,select{max-width:100%}
     <div class="toolbar">
       <input id="detailSearch" class="search" placeholder="🔎 Tìm từ trong file...">
       <div class="row"><label><input id="detailSelectAll" class="checkbox" type="checkbox"> Chọn tất cả</label>
-      <button id="addWordBtn" class="btn primary" type="button">＋ Thêm từ</button><button id="deleteWords" class="btn danger" disabled>🗑 Xóa các từ đã chọn</button>
+      <button id="addWordBtn" class="btn primary" type="button">＋ Thêm từ</button><button id="detailCopySelected" class="btn secondary" type="button" disabled>Copy đã chọn</button><button id="detailCreateSelected" class="btn success" type="button" disabled>Tạo file mới từ lựa chọn</button><button id="deleteWords" class="btn danger" disabled>🗑 Xóa các từ đã chọn</button>
       <button id="downloadTxt" class="btn success" type="button">⬇️ Tải .txt</button></div>
     </div>
     <div style="overflow:auto"><table class="table"><thead><tr><th></th><th class="vk-stt">STT</th><th>Từ</th><th>Từ loại</th><th>Nghĩa tiếng Việt</th><th>Ví dụ (kèm dịch)</th><th>Thao tác</th></tr></thead><tbody id="detailBody"></tbody></table></div>
@@ -1080,6 +1083,15 @@ function startQuiz(){
   if(!f||f.words.length<4)return;
   quiz={items:makeQuizItems(f.words,getQuestionLimit("quizLimit")),index:0,score:0,answers:[],locked:false};renderQuiz();
 }
+const QUIZ_FONT_KEY="vocabKabQuizFontSize_v1";
+function applyQuizFontSize(value){
+  const size=Math.max(18,Math.min(40,Number(value)||28));
+  $("quizQuestion").style.fontSize=size+"px";
+  $("quizOptions").querySelectorAll(".option").forEach(b=>b.style.fontSize=Math.max(16,size-4)+"px");
+}
+const savedQuizFont=localStorage.getItem(QUIZ_FONT_KEY)||"28";
+$("quizFontSize").value=["20","24","28","32","36"].includes(savedQuizFont)?savedQuizFont:"28";
+$("quizFontSize").onchange=()=>{localStorage.setItem(QUIZ_FONT_KEY,$("quizFontSize").value);$("quizQuestion").style.fontSize=$("quizFontSize").value+"px";$("quizOptions").querySelectorAll(".option").forEach(b=>b.style.fontSize=(Number($("quizFontSize").value)-4)+"px")};
 function renderQuiz(){
   if(quiz.index>=quiz.items.length){recordActivity("quiz",true);showResult("quiz");return}
   const q=quiz.items[quiz.index];quiz.locked=false;
@@ -1093,6 +1105,7 @@ function renderQuiz(){
     `<button class="option" data-q="${i}">${escapeHtml(enToVi?o.meaning:o.word)}</button>`
   ).join("");
   $("quizOptions").querySelectorAll(".option").forEach((b,i)=>b.onclick=()=>answerQuiz(i));
+  applyQuizFontSize($("quizFontSize").value);
 }
 function answerQuiz(i){
   if(quiz.locked)return;quiz.locked=true;const q=quiz.items[quiz.index],correct=q.options[i].id===q.answer.id;
@@ -1249,8 +1262,15 @@ function showResult(kind){
   area.classList.add("hidden");box.classList.remove("hidden");
   if(isRecall)$("recallSetup").classList.remove("hidden");
   const rows=data.answers.map(x=>`<div class="result-item ${x.correct?"ok":"bad"}"><b>${x.correct?"✓":"✗"} ${escapeHtml(x.word)}</b><br><span class="muted">Đáp án: ${escapeHtml(x.expected)}</span>${x.correct?"":`<br><span>Trả lời: ${escapeHtml(x.given)}</span>`}</div>`).join("");
-  box.innerHTML=`<div class="score">${data.score}/${total}</div><p>Đúng ${percent}%</p><div class="result-list">${rows}</div><br><button class="btn primary" data-retry="${kind}">🔄 Làm lại</button>`;
+  const wrongWords=getWrongAttemptWords(kind,data);
+  box.innerHTML=`<div class="score">${data.score}/${total}</div><p>Đúng ${percent}%</p><div class="result-list">${rows}</div>
+    <div class="vk-inline-create" data-result-create>
+      <button class="btn success" type="button" data-open-create ${wrongWords.length?"":"disabled"}>＋ Tạo file từ vựng sai (${wrongWords.length})</button>
+      <span class="muted">${wrongWords.length?"Lưu các từ trả lời sai thành một file mới.":"Không có từ sai trong lượt này."}</span>
+    </div><br><button class="btn primary" data-retry="${kind}">🔄 Làm lại</button>`;
   box.querySelector("[data-retry]").onclick=kind==="quiz"?startQuiz:kind==="fill"?startFill:beginRecall;
+  const createHost=box.querySelector("[data-result-create]");
+  createHost.querySelector("[data-open-create]").onclick=()=>showInlineFileName(createHost,wrongWords,"Tạo file từ vựng sai");
 }
 
 function deleteFile(id){
@@ -1271,17 +1291,7 @@ function downloadVocabularyTxt(){
 
   if(!words.length){showMessage("File hiện tại không có từ vựng để tải xuống.","warn");return}
 
-  const cleanField=value=>String(value??"")
-    .replace(/\r?\n/g," ")
-    .replace(/\|/g,"／")
-    .trim();
-
-  const content=words.map(w=>[
-    cleanField(w.word),
-    cleanField(w.type),
-    cleanField(w.meaning),
-    cleanField(w.example)
-  ].join(" | ")).join("\r\n");
+  const content=vocabularyText(words);
 
   const blob=new Blob(["\uFEFF",content],{type:"text/plain;charset=utf-8"});
   const url=URL.createObjectURL(blob);
@@ -1314,7 +1324,56 @@ $("detailSelectAll").onchange=()=>{
   f.words.forEach((w,i)=>{if(!q||norm(w.word).includes(q)||norm(w.type).includes(q)||norm(w.meaning).includes(q))$("detailSelectAll").checked?selectedDetail.add(i):selectedDetail.delete(i)});
   renderDetail();
 };
-function updateDetailControls(){$("deleteWords").disabled=!selectedDetail.size;$("detailSelectAll").indeterminate=selectedDetail.size>0}
+function updateDetailControls(){
+  $("deleteWords").disabled=!selectedDetail.size;
+  $("detailSelectAll").indeterminate=selectedDetail.size>0;
+  $("detailCopySelected").disabled=!selectedDetail.size;
+  $("detailCreateSelected").disabled=!selectedDetail.size;
+}
+function selectedDetailWords(){
+  const f=fileById(activeFileId);
+  return f?[...selectedDetail].sort((a,b)=>a-b).map(i=>f.words[i]).filter(Boolean):[];
+}
+function vocabularyText(words){
+  const clean=value=>String(value??"").replace(/\r?\n/g," ").replace(/\|/g,"／").trim();
+  return words.map(w=>[clean(w.word||w.vocab),clean(w.type),clean(w.meaning),clean(w.example)].join(" | ")).join("\r\n");
+}
+$("detailCopySelected").onclick=async()=>{
+  const words=selectedDetailWords();if(!words.length)return;
+  const content=vocabularyText(words);
+  try{await navigator.clipboard.writeText(content);showMessage(`Đã copy ${words.length} từ theo định dạng VocabKab.`,"ok")}
+  catch(e){const area=document.createElement("textarea");area.value=content;document.body.appendChild(area);area.select();try{document.execCommand("copy");showMessage(`Đã copy ${words.length} từ theo định dạng VocabKab.`,"ok")}catch(_){showMessage("Không thể copy tự động trên trình duyệt này.","warn")}area.remove()}
+};
+$("detailCreateSelected").onclick=()=>{
+  const words=selectedDetailWords();if(!words.length)return;
+  let host=document.getElementById("detailInlineCreate");
+  if(!host){host=document.createElement("div");host.id="detailInlineCreate";host.className="vk-inline-create";$("detailBody").closest(".panel").insertBefore(host,$("detailBody").closest("table").parentElement)}
+  showInlineFileName(host,words,"Tạo file mới từ các từ đã chọn");
+};
+function getWrongAttemptWords(kind,data){
+  const seen=new Set(),result=[];
+  data.answers.forEach((answer,index)=>{
+    if(answer.correct)return;
+    const source=kind==="quiz"?data.items[index]?.answer:data.items[index];if(!source)return;
+    const key=norm(source.word||source.vocab)+"|"+norm(source.type)+"|"+norm(source.meaning);
+    if(!seen.has(key)){seen.add(key);result.push(source)}
+  });
+  return result;
+}
+function showInlineFileName(host,words,label){
+  if(!words.length){showMessage("Không có từ vựng để tạo file.","warn");return}
+  host.innerHTML=`<strong>${escapeHtml(label)}</strong><input type="text" maxlength="120" placeholder="Nhập tên file mới..." aria-label="Tên file mới"><button class="btn primary" type="button" data-confirm-create>Lưu file</button><button class="btn secondary" type="button" data-cancel-create>Hủy</button>`;
+  const input=host.querySelector("input");input.focus();
+  host.querySelector("[data-cancel-create]").onclick=()=>host.remove();
+  host.querySelector("[data-confirm-create]").onclick=()=>{
+    const name=input.value.trim();
+    if(!name){showMessage("Tên file không được để trống.","warn");input.focus();return}
+    if(db.files.some(f=>norm(f.name)===norm(name))){showMessage("Tên file đã tồn tại. Hãy chọn tên khác.","warn");input.focus();input.select();return}
+    const copied=words.map(w=>({...w,id:uid(),word:w.word||w.vocab||"",vocab:w.vocab||w.word||""}));
+    db.files.push({id:uid(),name,source:"Created in VocabKab",createdAt:new Date().toISOString(),words:copied});
+    save();renderAll();host.remove();showMessage(`Đã tạo file "${name}" gồm ${copied.length} từ vựng.`,"ok");
+  };
+}
 function deleteOneWord(i){
   const f=fileById(activeFileId);if(!f)return;if(!confirm(`Xóa "${f.words[i]?.word}"?`))return;
   f.words.splice(i,1);selectedDetail=new Set([...selectedDetail].filter(x=>x!==i).map(x=>x>i?x-1:x));save();renderAll();renderDetail();
