@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css" />
   <!-- Icon hiển thị trên tab trình duyệt máy tính -->
 <link rel="icon" type="image/png" href="./image.png">
 
@@ -236,7 +237,7 @@ input,select{max-width:100%}
 
 /* VocabKab: phông chữ Hán độc lập, không tác động font UI/tiếng Việt. */
 .vk-han-text{
-  font-family:var(--vk-han-font,inherit);
+  font-family:"LXGW WenKai","KaiTi","楷体",serif;
   font-size:inherit;
   line-height:inherit;
   font-weight:inherit;
@@ -2152,8 +2153,8 @@ document.addEventListener("click",event=>{
   // Cấu hình tập trung tại đây để không phải sửa font rải rác.
   const VK_HAN_FONT_CONFIG={
     SC:{
-      sans:'"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif',
-      serif:'"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",serif',
+      sans:'"LXGW WenKai","KaiTi","楷体",serif',
+      serif:'"LXGW WenKai","KaiTi","楷体",serif',
       googleFamily:"Noto+Serif+SC"
     },
     TC:{
@@ -2186,9 +2187,7 @@ document.addEventListener("click",event=>{
       button.setAttribute("aria-pressed",String(active));
     });
     const status=document.getElementById("hanFontStatus");
-    if(status)status.textContent=selected==="serif"
-      ?"Đang dùng phông sách in. Nếu chưa có font trên máy, VocabKab sẽ tải Noto Serif nền."
-      :"Đang dùng phông máy tính.";
+    if(status)status.textContent="Đang dùng LXGW WenKai cho chữ Hán.";
     if(selected==="serif")loadPaperFont();
   }
   const hanPattern=/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
